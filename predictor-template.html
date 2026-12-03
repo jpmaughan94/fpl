@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPL points predictor</title>
+<meta name="game:title" content="FPL points predictor">
+<meta name="game:date" content="2026-12-01">
+<meta name="game:label" content="FPL · Points predictor">
+<meta name="game:summary" content="Predicted FPL points for every player, gameweek by gameweek, broken down into goals, assists, clean sheets and bonus, with everything that goes into each number.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   Datacor FPL series theme  ·  v1 (3 Dec 2026)
+   FPL-inspired: deep purple, neon green and cyan, condensed type, chips and
+   stickers. No official logos, wordmarks or fonts.
+   Fonts: Barlow + Barlow Condensed (Google Fonts), loaded by each page.
+   ========================================================================== */
+:root{
+  /* brand */
+  --fpl-purple:#37003c;      /* masthead, primary buttons, table heads */
+  --fpl-purple-deep:#23002a; /* masthead gradient end, dark surfaces */
+  --fpl-plum:#6a1b74;        /* secondary purple, hover */
+  --fpl-green:#00ff87;       /* neon: on purple only */
+  --fpl-cyan:#05f0ff;        /* neon: on purple only */
+  --fpl-pink:#e90052;        /* hot accent, "bad" fixtures, alerts */
+  --fpl-yellow:#ebff00;      /* sticker highlight */
+  /* surfaces + text (light) */
+  --bg:#f3f0f6; --card:#ffffff; --card-2:#f8f6fa; --rule:#e4dde9;
+  --ink:#1d0a22; --ink-2:#5c4a63; --ink-3:#6f6175;
+  /* semantic */
+  --good:#00874a;            /* good on light surfaces (text, lines) */
+  --good-bg:#00ff87;         /* good chip fill (purple text) */
+  --bad:#d1004a;             /* bad on light surfaces */
+  --bad-bg:#e90052;          /* bad chip fill (white text) */
+  /* positions */
+  --pos-gk:#e0a800; --pos-def:#00a86b; --pos-mid:#0091d6; --pos-fwd:#e90052;
+  /* chart series (fixed order) */
+  --s1:#37003c; --s2:#0091d6; --s3:#e90052; --s4:#00a86b; --s5:#e0a800;
+  /* shape */
+  --r-sm:6px; --r-md:12px; --r-lg:18px; --r-pill:999px;
+  --sh-1:0 1px 2px rgba(35,0,42,.06),0 4px 14px rgba(35,0,42,.06);
+  --sh-2:0 6px 24px rgba(35,0,42,.14);
+  /* type */
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#14001a; --card:#22002a; --card-2:#2b0634; --rule:#3d1846;
+  --ink:#f6eef8; --ink-2:#c7b5cd; --ink-3:#9a86a1;
+  --good:#3dffa3; --bad:#ff4d86;
+  --pos-gk:#ffcf33; --pos-def:#2fe39b; --pos-mid:#4cc3ff; --pos-fwd:#ff4d86;
+  --s1:#c79bd0; --s2:#4cc3ff; --s3:#ff4d86; --s4:#2fe39b; --s5:#ffcf33;
+  --fpl-plum:#8a3a95;
+}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
+a{color:var(--fpl-plum)}
+@media (prefers-color-scheme:dark){a{color:var(--fpl-cyan)}}
+.num,.tnum{font-variant-numeric:tabular-nums}
+
+/* ---------- masthead: purple band with pitch stripes + neon rule ---------- */
+.fpl-mast{position:relative;color:#fff;background:
+  repeating-linear-gradient(115deg,rgba(255,255,255,.035) 0 38px,rgba(255,255,255,0) 38px 76px),
+  radial-gradient(120% 140% at 100% 0%,#5b0f66 0%,rgba(91,15,102,0) 55%),
+  linear-gradient(135deg,var(--fpl-purple) 0%,var(--fpl-purple-deep) 100%);overflow:hidden}
+.fpl-mast:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:linear-gradient(90deg,var(--fpl-green),var(--fpl-cyan))}
+.fpl-mast .inner{max-width:var(--page-w,1240px);margin:0 auto;padding:16px 20px 34px;position:relative}
+.fpl-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;font:700 14px var(--f-display);letter-spacing:.08em;text-transform:uppercase}
+.fpl-nav a{color:#fff;text-decoration:none;opacity:.9}
+.fpl-nav a:hover{color:var(--fpl-green);opacity:1}
+.fpl-brand{display:inline-flex;align-items:center;gap:8px}
+.fpl-brand i{display:inline-block;width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--fpl-green),var(--fpl-cyan));transform:rotate(45deg) scale(.8)}
+.fpl-kicker{display:inline-block;margin:26px 0 8px;font:800 14px var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:var(--fpl-green)}
+.fpl-mast h1{font:800 clamp(38px,6.4vw,72px)/.95 var(--f-display);text-transform:uppercase;margin:0 0 12px;letter-spacing:.005em;color:#fff}
+.fpl-mast h1 em{font-style:normal;color:var(--fpl-green)}
+.fpl-mast .dek{font-size:19px;color:rgba(255,255,255,.82);max-width:760px;margin:0}
+.fpl-mast .meta{margin-top:14px;font:600 14px var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.65)}
+/* deco ball in the masthead corner */
+.fpl-ball{position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;border:2px solid rgba(5,240,255,.22);pointer-events:none}
+.fpl-ball:before{content:"";position:absolute;inset:40px;border-radius:50%;border:2px solid rgba(0,255,135,.18)}
+
+/* ---------- headings + text ---------- */
+.fpl-h2{font:800 clamp(28px,4.2vw,40px)/1 var(--f-display);text-transform:uppercase;color:var(--fpl-purple);margin:56px 0 12px;letter-spacing:.005em}
+@media (prefers-color-scheme:dark){.fpl-h2{color:#fff}}
+.fpl-h2 small{display:block;font:800 13px var(--f-display);letter-spacing:.14em;color:var(--fpl-plum);margin-bottom:6px}
+@media (prefers-color-scheme:dark){.fpl-h2 small{color:var(--fpl-green)}}
+.fpl-h3{font:800 15px var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);margin:22px 0 8px}
+.fpl-lead{font-size:20px;color:var(--ink-2)}
+.fpl-note{font-size:13.5px;color:var(--ink-3)}
+
+/* ---------- cards ---------- */
+.fpl-card{background:var(--card);border-radius:var(--r-md);box-shadow:var(--sh-1);overflow:hidden}
+.fpl-card-head{background:var(--fpl-purple);color:#fff;padding:10px 14px;font:800 15px var(--f-display);letter-spacing:.08em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.fpl-card-head span{color:var(--fpl-green)}
+.fpl-card-body{padding:14px 16px}
+
+/* ---------- buttons, segmented toggles, inputs ---------- */
+.fpl-btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:var(--r-pill);padding:9px 18px;background:var(--fpl-purple);color:var(--fpl-green);font:800 15px var(--f-display);letter-spacing:.06em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.fpl-btn:hover{background:var(--fpl-plum)}
+.fpl-btn.alt{background:var(--fpl-green);color:var(--fpl-purple)}
+.fpl-seg{display:inline-flex;background:var(--card);border:1px solid var(--rule);border-radius:var(--r-pill);padding:3px;gap:2px}
+.fpl-seg button{border:0;background:transparent;color:var(--ink-2);padding:6px 13px;border-radius:var(--r-pill);font:700 14px var(--f-display);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+.fpl-seg button:hover{color:var(--ink)}
+.fpl-seg button.on{background:var(--fpl-purple);color:var(--fpl-green)}
+.fpl-input,select.fpl-input,input.fpl-input{font:500 15px var(--f-body);padding:7px 12px;border:1px solid var(--rule);border-radius:var(--r-pill);background:var(--card);color:var(--ink)}
+.fpl-input:focus,.fpl-seg button:focus-visible,.fpl-btn:focus-visible{outline:3px solid var(--fpl-cyan);outline-offset:2px}
+
+/* ---------- chips, badges, stickers ---------- */
+.fpl-pos{display:inline-block;min-width:34px;text-align:center;padding:1px 6px;border-radius:5px;font:800 11.5px/1.5 var(--f-display);letter-spacing:.06em;color:#fff}
+.fpl-pos.GK{background:var(--pos-gk);color:#23002a}.fpl-pos.DEF{background:var(--pos-def);color:#23002a}.fpl-pos.MID{background:var(--pos-mid);color:#23002a}.fpl-pos.FWD{background:var(--pos-fwd);color:#fff}
+@media (prefers-color-scheme:dark){.fpl-pos.FWD{color:#23002a}}
+.fpl-fx{display:inline-block;min-width:44px;text-align:center;padding:2px 6px;border-radius:5px;font:800 12px/1.5 var(--f-display);letter-spacing:.04em}
+.fpl-fx.f1{background:#00ff87;color:#23002a}.fpl-fx.f2{background:#9dffd0;color:#23002a}.fpl-fx.f3{background:#e7e1ea;color:#3b2a40}.fpl-fx.f4{background:#ff8fb5;color:#23002a}.fpl-fx.f5{background:#e90052;color:#fff}
+.fpl-sticker{display:inline-block;transform:rotate(-3deg);padding:3px 10px 2px;border-radius:4px;font:900 13px/1.3 var(--f-display);letter-spacing:.08em;text-transform:uppercase;box-shadow:2px 2px 0 rgba(35,0,42,.85);color:var(--fpl-purple);background:var(--fpl-yellow)}
+.fpl-sticker.green{background:var(--fpl-green)}.fpl-sticker.cyan{background:var(--fpl-cyan)}.fpl-sticker.pink{background:var(--fpl-pink);color:#fff}
+.fpl-sticker:nth-of-type(even){transform:rotate(2deg)}
+
+/* ---------- stat tiles ---------- */
+.fpl-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.fpl-stat{background:var(--card);border-radius:var(--r-md);box-shadow:var(--sh-1);padding:12px 14px;position:relative;overflow:hidden}
+.fpl-stat:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(var(--fpl-green),var(--fpl-cyan))}
+.fpl-stat .l{font:700 12.5px var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.fpl-stat .v{font:800 34px/1.05 var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
+.fpl-stat .s{font-size:13px;color:var(--ink-2)}
+
+/* ---------- tables ---------- */
+.fpl-table{border-collapse:separate;border-spacing:0;width:100%;font-size:14.5px}
+.fpl-table th{position:sticky;top:0;z-index:1;background:var(--fpl-purple);color:#fff;font:700 12.5px var(--f-display);letter-spacing:.08em;text-transform:uppercase;padding:9px 8px;text-align:right;white-space:nowrap;cursor:pointer}
+.fpl-table th:first-child{text-align:left}
+.fpl-table td{padding:8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+.fpl-table td:first-child{text-align:left}
+.fpl-table tbody tr:hover{background:var(--card-2)}
+.fpl-table tbody tr.sel{background:color-mix(in srgb,var(--fpl-green) 16%,var(--card))}
+
+/* ---------- callout ---------- */
+.fpl-callout{background:var(--fpl-purple);color:#fff;border-radius:var(--r-md);padding:16px 20px;margin:24px 0;font-size:18.5px;position:relative}
+.fpl-callout b{color:var(--fpl-green)}
+.fpl-callout .fpl-sticker{position:absolute;top:-12px;right:16px}
+
+/* ---------- tooltip ---------- */
+.fpl-tip{position:fixed;pointer-events:none;background:var(--fpl-purple);color:#fff;font:500 13px/1.4 var(--f-body);padding:8px 11px;border-radius:9px;max-width:270px;z-index:60;opacity:0;box-shadow:var(--sh-2);border-top:3px solid var(--fpl-green)}
+.fpl-tip b{display:block;font:800 14px var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--fpl-green)}
+
+/* ---------- footer ---------- */
+.fpl-foot{margin-top:60px;background:var(--fpl-purple-deep);color:rgba(255,255,255,.75);font-size:14.5px}
+.fpl-foot .inner{max-width:var(--page-w,1240px);margin:0 auto;padding:26px 20px 40px}
+.fpl-foot h3{font:800 18px var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:#fff;margin:0 0 10px}
+.fpl-foot b{color:#fff}
+.fpl-foot a{color:var(--fpl-cyan)}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion:no-preference){
+  .fpl-pop{animation:fplPop .35s cubic-bezier(.2,1.4,.4,1) both}
+  @keyframes fplPop{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(-3deg);opacity:1}}
+}
+
+/* page aliases used by the script */
+:root{--blue:var(--s1);--aqua:var(--good);--orange:var(--bad);--purple:var(--s2);--grey:#b9afbf;--ink2:var(--ink-2);--ink3:var(--ink-3)}
+@media (prefers-color-scheme:dark){:root{--grey:#6e5a76}}
+body{font-size:15.5px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px 20px}
+.datachip{display:inline-block;margin-top:14px;font:600 13px var(--f-body);color:rgba(255,255,255,.8);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);padding:4px 12px;border-radius:999px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-22px 0 16px;position:relative;background:var(--card);border-radius:var(--r-lg);box-shadow:var(--sh-2);padding:12px 14px}
+.controls label{font:700 13px var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+label.ck{text-transform:none;letter-spacing:0;font:500 14px var(--f-body)}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:960px){.layout{grid-template-columns:1fr}}
+.list{border-radius:var(--r-md);overflow:hidden;background:var(--card);box-shadow:var(--sh-1)}
+.list .scroll{max-height:calc(100vh - 140px);overflow:auto}
+.fpl-table td{padding:7px 8px}
+tbody tr{cursor:pointer}
+.pn b{display:block;font:700 15.5px var(--f-body)}
+.pn span{font-size:12.5px;color:var(--ink-3)}
+.pn .fpl-pos{margin-right:5px;transform:translateY(-1px)}
+.fpl-fx{margin-left:2px}
+.ptsbar{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.ptsbar i{display:inline-block;height:8px;border-radius:0 4px 4px 0;background:linear-gradient(90deg,var(--fpl-plum),var(--fpl-purple))}
+@media (prefers-color-scheme:dark){.ptsbar i{background:linear-gradient(90deg,var(--fpl-cyan),var(--fpl-green))}}
+.ptsbar b{font:800 18px var(--f-display)}
+.more{display:block;width:100%;border:0;border-top:1px solid var(--rule);background:var(--card-2);padding:10px;font:700 14px var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--fpl-plum);cursor:pointer}
+/* detail */
+.detail{background:var(--card);border-radius:var(--r-md);box-shadow:var(--sh-1);position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.dh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;background:linear-gradient(135deg,var(--fpl-purple),var(--fpl-purple-deep));color:#fff;padding:16px 18px 18px;position:relative}
+.dh:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--fpl-green),var(--fpl-cyan))}
+.dh h2{margin:0;font:800 34px/1 var(--f-display);text-transform:uppercase}
+.dh .meta{color:rgba(255,255,255,.78);font-size:14px;margin-top:4px}
+.dh .tags{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.dbody{padding:4px 18px 18px}
+.close{display:none;border:0;background:var(--fpl-green);color:var(--fpl-purple);border-radius:999px;font:800 13px var(--f-display);letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;cursor:pointer}
+.news{font-size:13px;color:#ffb3cb;margin-top:6px}
+.weeks{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:16px 0 6px}
+.wk{border:1px solid var(--rule);border-radius:10px;padding:6px 4px 5px;text-align:center;cursor:pointer;background:var(--card);font:inherit;color:var(--ink)}
+.wk.on{background:var(--fpl-purple);border-color:var(--fpl-purple);color:#fff}
+.wk.on small{color:var(--fpl-green)}
+.wk small{display:block;font:700 11.5px var(--f-display);letter-spacing:.06em;color:var(--ink-3)}
+.wk .o{font:700 13px var(--f-display);min-height:18px}
+.wk .bar{height:34px;display:flex;align-items:flex-end;justify-content:center;margin:3px 0}
+.wk .bar i{width:60%;background:var(--fpl-plum);border-radius:4px 4px 0 0;display:block}
+.wk.on .bar i{background:var(--fpl-green)}
+.wk .v{font:800 16px var(--f-display)}
+.big{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:16px 0 4px}
+.big b{font:900 64px/0.9 var(--f-display);color:var(--fpl-purple);font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){.big b{color:var(--fpl-green)}}
+.big span{color:var(--ink-2);font-size:14.5px}
+h3{font:800 15px var(--f-display);text-transform:uppercase;letter-spacing:.1em;color:var(--fpl-plum);margin:22px 0 8px}
+@media (prefers-color-scheme:dark){h3{color:var(--fpl-cyan)}}
+.bd{display:grid;grid-template-columns:130px 1fr 52px;gap:6px 10px;align-items:center;font-size:14px}
+.bd .track{position:relative;height:14px;background:var(--card-2);border-radius:4px}
+.bd .track i{position:absolute;top:0;height:14px;border-radius:4px}
+.bd .track .zero{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--ink-3)}
+.bd .v{text-align:right;font:700 15px var(--f-display);font-variant-numeric:tabular-nums}
+.bd .lab small{color:var(--ink-3);font-size:12px;display:block;line-height:1.2}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:var(--card-2);border-radius:10px;padding:10px 12px;font:600 12.5px var(--f-display);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3);position:relative;overflow:hidden}
+.tile:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--fpl-green),var(--fpl-cyan))}
+.tile b{display:block;font:800 24px/1.1 var(--f-display);letter-spacing:0;text-transform:none;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .s{display:block;font:400 12.5px/1.35 var(--f-body);letter-spacing:0;text-transform:none;color:var(--ink-2);margin-top:2px}
+svg text{fill:var(--ink-3);font:500 11px var(--f-body)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--ink-2);margin:2px 0 4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.note{font-size:13px;color:var(--ink-3);margin-top:8px}
+.empty{color:var(--ink-3);padding:30px;text-align:center}
+.fpl-foot p{max-width:820px}
+@media (max-width:960px){
+  .detail{position:fixed;inset:0;top:0;max-height:none;border-radius:0;z-index:40;display:none}
+  .detail.open{display:block}
+  .close{display:inline-block}
+  .list .scroll{max-height:none}
+  .hide-m{display:none}
+}
+</style>
+</head>
+<body>
+<header class="fpl-mast"><div class="fpl-ball"></div><div class="inner">
+  <nav class="fpl-nav"><a href="../index.html">← Datacor</a><a href="../stories/fpl-series.html"><span class="fpl-brand"><i></i>The FPL series</span></a></nav>
+  <div class="fpl-kicker">Part 1 · Tool · 2026-27</div>
+  <h1>FPL points <em>predictor</em></h1>
+  <p class="dek">Predicted points for every player, gameweek by gameweek. Pick a player to see where his number comes from, how likely he is to blank or haul, how consistent his scores have been, and how his season has gone so far.</p>
+  <span class="datachip" id="dataChip"></span>
+  <div style="height:22px"></div>
+</div></header>
+<div class="wrap">
+<div class="controls">
+  <label>From <select id="gwSel" class="fpl-input"></select></label>
+  <div class="fpl-seg" id="hzSeg"><button data-h="1" class="on">1 GW</button><button data-h="3">Next 3</button><button data-h="6">Next 6</button></div>
+  <div class="fpl-seg" id="posSeg"><button data-p="ALL" class="on">All</button><button data-p="GK">GK</button><button data-p="DEF">DEF</button><button data-p="MID">MID</button><button data-p="FWD">FWD</button></div>
+  <select id="teamSel" class="fpl-input"><option value="">All clubs</option></select>
+  <select id="priceSel" class="fpl-input"><option value="99">Any price</option></select>
+  <input type="search" id="q" class="fpl-input" placeholder="Search players">
+  <div class="fpl-seg" id="riskSeg" title="Risk for the From gameweek"><button data-r="all" class="on">Any risk</button><button data-r="low">Lower risk</button><button data-r="high">High risk</button></div>
+  <label class="ck"><input type="checkbox" id="likely" checked> Likely starters only</label>
+</div>
+
+<div class="layout">
+  <div class="list">
+    <div class="scroll"><table id="tbl" class="fpl-table"><thead></thead><tbody></tbody></table></div>
+    <button class="more" id="more">Show more</button>
+  </div>
+  <div class="detail" id="detail"></div>
+</div>
+
+</div>
+<footer class="fpl-foot"><div class="inner">
+<h3>How the predictions work</h3>
+<p><b>The number.</b> FPL's own scoring rules applied to what a player is expected to do: 2 points for playing 60 minutes (1 for less), his expected goals × points per goal for his position, expected assists × 3, clean-sheet points × the chance of a clean sheet, the expected goals-conceded penalty for goalkeepers and defenders, and his usual rate of bonus points, save points, defensive-contribution points and cards. "Expected" multiplies everything by his chance of playing; "if he starts" assumes he does.</p>
+<p><b>His rates.</b> His expected goals, expected assists, bonus, saves, defensive contributions and cards per 90 minutes this season, each pulled towards his position's average by three games' worth so that a short hot streak isn't taken at face value.</p>
+<p><b>The opponent.</b> His attacking numbers are scaled by how many chances the opponent concedes compared with an average team, and by home or away. The clean-sheet chance comes from his team's defence and the opponent's attack. Team ratings are xG for and against per game, pulled towards average by four games' worth.</p>
+<p><b>Minutes.</b> The chance of starting is how often he started his team's last five gameweeks of games, and the chance of coming off the bench how often he came on. Both are multiplied by FPL's availability flag: a doubt or an injury counts in full for the next gameweek and fades over the following four, since most players return. Players who have left the club count as unavailable.</p>
+<p><b>The range of scores.</b> The chances of a blank, a return or a haul come from the same inputs, worked out exactly rather than simulated: goals, assists and goals conceded follow Poisson distributions, a clean sheet is no goals conceded, defensive contributions and cards are yes-or-no, and bonus goes mostly to players who return (in 2026-27 so far, players who scored, assisted or kept a clean sheet took almost all of it), so his bonus rate is concentrated on those games. "Consistent", "Typical" or "Volatile" compares the spread of his scores so far with players who average a similar amount (lowest, middle or highest third). <b>Risk filter</b> (for the From gameweek): lower risk means less than a 55% chance of 2 points or fewer; high risk means at least a 60% chance of 2 points or fewer but at least a 7% chance of 10 or more: usually a blank, sometimes a haul.</p>
+<p><b>Is it any good?</b> Tested on gameweeks 5–10, predicting each week from only the weeks before it, these projections tracked actual points more closely than FPL's own expected points (correlation <span id="accA"></span> against <span id="accB"></span>), and the top-projected player each week scored <span id="accC"></span> points on average against <span id="accD"></span> for FPL's pick.</p>
+<p><b>Read next.</b> <a href="../stories/the-36m-budget.html">You don't have £100m. You have £36m.</a> Why a player's real price is what he costs above the minimum, and where the money goes furthest.</p>
+<p><b>Data.</b> Straight from the official FPL API, refreshed automatically every morning: every player's game-by-game stats up to gameweek __LASTGW__, prices, ownership, injury news and the fixture list. Predicted points move as results, prices and injuries change.</p>
+<p>Datacor is an independent data site, not connected to the Premier League or Fantasy Premier League.</p>
+</div></footer>
+<div class="fpl-tip" id="tip"></div>
+<script>
+const D=__DATA__;
+const T=D.teams, P=D.players, L=D.labels, ST=D.start, NM=D.nmax;
+const tS=t=>T[t][1], tN=t=>T[t][0];
+const GOAL={GK:10,DEF:6,MID:5,FWD:4}, CSP={GK:4,DEF:4,MID:1,FWD:0};
+const LABN={app:'Playing time',goals:'Goals',assists:'Assists',cs:'Clean sheet',gc:'Goals conceded',bonus:'Bonus',saves:'Saves',dc:'Defensive contribution',cards:'Cards'};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt=(v,d=1)=>(v>0?'+':'')+v.toFixed(d);
+const tip=document.getElementById('tip');
+function showTip(ev,h){tip.innerHTML=h;tip.style.opacity=1;const w=tip.offsetWidth,hh=tip.offsetHeight;tip.style.left=Math.min(innerWidth-w-8,Math.max(8,ev.clientX+12))+'px';tip.style.top=(ev.clientY+hh+18>innerHeight?ev.clientY-hh-10:ev.clientY+12)+'px'}
+function hideTip(){tip.style.opacity=0}
+function segment(id,cb){const s=document.getElementById(id);s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset)})}
+const fact=n=>{let r=1;for(let i=2;i<=n;i++)r*=i;return r};
+function eHalf(l){let s=0;for(let k=0;k<15;k++)s+=Math.floor(k/2)*Math.exp(-l)*Math.pow(l,k)/fact(k);return s}
+// breakdown for one fixture (mirrors predictor.py)
+function parts(p,w,ifStarts){
+  const st=ifStarts?1:w.st, sub=ifStarts?0:w.sub, p60=.88*st, pany=st+sub, mf=.93*st+.22*sub, mult=w.opd*w.hf, r=p.r90;
+  return [p60*2+Math.max(0,pany-p60), mf*GOAL[p.pos]*r.xg*mult, mf*3*r.xa*mult, p60*CSP[p.pos]*w.cs,
+    (p.pos==='GK'||p.pos==='DEF')?-p60*eHalf(w.ga):0, mf*r.bonus, mf*r.sv, mf*r.dc, mf*r.cards];
+}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function gwPts(p,gw,ifS=false){return sum((p.wk[gw]||[]).map(w=>ifS?w.es:w.ep))}
+function horizon(p){let s=0;for(let i=0;i<hz;i++)s+=gwPts(p,gw0+i);return s}
+
+
+/* ---------- points distribution (exact, by enumeration) ---------- */
+const OFF=10, LEN=80;
+function pois(l,k){let p=Math.exp(-l);for(let i=1;i<=k;i++)p*=l/i;return p}
+function conv(a,b){const r=new Float64Array(LEN);for(let i=0;i<LEN;i++)if(a[i])for(let j=0;j<LEN;j++)if(b[j]){const k=i+j-OFF;if(k>=0&&k<LEN)r[k]+=a[i]*b[j]}return r}
+function point(v){const r=new Float64Array(LEN);r[v+OFF]=1;return r}
+function stateDist(p,w,f,isS){
+  const r=p.r90, mult=w.opd*w.hf, gkdef=p.pos==='GK'||p.pos==='DEF';
+  const lg=f*r.xg*mult, la=f*r.xa*mult, ga=w.ga;
+  const pdc=Math.min(.95,Math.max(0,f*r.dc/2)), lsv=Math.max(0,f*r.sv), pcard=Math.min(.9,Math.max(0,-f*r.cards));
+  const app=isS?2:1, bmean=Math.max(0,f*r.bonus);
+  const pNoGA=Math.exp(-lg-la), pC0=Math.exp(-ga);
+  const pret=1-pNoGA*((isS&&gkdef)?(1-pC0):1);
+  // bonus goes to returning games; if that would need more than 3 a game, the rest spills into other games
+  const bret=pret>0?Math.min(3,bmean/pret):0, bno=pret<1?Math.max(0,(bmean-bret*pret)/(1-pret)):0;
+  const bin3=q=>[1,3,3,1].map((c,k)=>c*Math.pow(q,k)*Math.pow(1-q,3-k));
+  const bon=bin3(bret/3), bonN=bin3(Math.min(1,bno/3));
+  const out=new Float64Array(LEN);
+  const Cmax=isS?9:0;
+  for(let G=0;G<=6;G++){const pg=pois(lg,G);if(pg<1e-7)continue;
+   for(let A=0;A<=5;A++){const pa=pois(la,A);if(pa<1e-7)continue;
+    for(let C=0;C<=Cmax;C++){const pc=isS?pois(ga,C):1;if(pc<1e-7)continue;
+      let pts=app+GOAL[p.pos]*G+3*A;
+      if(isS&&C===0)pts+=CSP[p.pos];
+      if(isS&&gkdef)pts-=Math.floor(C/2);
+      const ret=G+A>0||(isS&&gkdef&&C===0);
+      const pr=pg*pa*pc;
+      {const bb=ret?bon:bonN;for(let b=0;b<4;b++){const k=pts+b+OFF;if(k<LEN)out[k]+=pr*bb[b]}}
+  }}}
+  let d=out;
+  const dc=new Float64Array(LEN);dc[OFF]=1-pdc;dc[OFF+2]=pdc;d=conv(d,dc);
+  if(lsv>0){const sv=new Float64Array(LEN);for(let k=0;k<6;k++)sv[OFF+k]=pois(lsv,k);d=conv(d,sv)}
+  const cd=new Float64Array(LEN);cd[OFF]=1-pcard;cd[OFF-1]=pcard;d=conv(d,cd);
+  return d;
+}
+function fixtureDist(p,w){
+  const pS=.88*w.st, pB=Math.max(0,w.st+w.sub-pS), pN=Math.max(0,1-pS-pB);
+  const S=stateDist(p,w,1.027,true), B=stateDist(p,w,.22,false), r=new Float64Array(LEN);
+  for(let i=0;i<LEN;i++)r[i]=pS*S[i]+pB*B[i];r[OFF]+=pN;return r;
+}
+const DC_={};
+function gwDist(p,e,gw){const k=e+'_'+gw;if(DC_[k])return DC_[k];const ws=p.wk[gw]||[];let d=point(0);ws.forEach(w=>{d=conv(d,fixtureDist(p,w))});return DC_[k]=d}
+function dStats(d){let mean=0,blank=0,r5=0,h10=0;for(let i=0;i<LEN;i++){const v=i-OFF;mean+=v*d[i];if(v<=2)blank+=d[i];if(v>=5)r5+=d[i];if(v>=10)h10+=d[i]}return {mean,blank,r5,h10}}
+
+/* ---------- state ---------- */
+let risk='all', gw0=ST, hz=1, pos='ALL', team='', maxp=99, q='', likely=true, sortK='pts', sortDir=-1, shown=60, selE=null, selGW=ST, mode='exp';
+document.getElementById('dataChip').textContent=`Updated ${D.updated} · match data to GW${D.lastGW} · prices, ownership and injury news from FPL`;
+const now=Date.now();
+
+document.getElementById('gwSel').innerHTML=Array.from({length:NM},(_,i)=>`<option value="${ST+i}">GW${ST+i}</option>`).join('');
+document.getElementById('gwSel').onchange=e=>{gw0=+e.target.value;selGW=gw0;if(gw0+hz-1>ST+NM-1){hz=1;document.querySelectorAll('#hzSeg button').forEach(b=>b.classList.toggle('on',b.dataset.h==='1'))}drawList();drawDetail()};
+segment('hzSeg',d=>{hz=Math.min(+d.h,ST+NM-gw0);drawList()});
+segment('posSeg',d=>{pos=d.p;shown=60;drawList()});
+const tsel=document.getElementById('teamSel');tsel.innerHTML+=Object.keys(T).sort((a,b)=>tN(a).localeCompare(tN(b))).map(t=>`<option value="${t}">${tN(t)}</option>`).join('');
+tsel.onchange=e=>{team=e.target.value;drawList()};
+const psel=document.getElementById('priceSel');psel.innerHTML+=[4.5,5,5.5,6,6.5,7,8,9,10,12].map(v=>`<option value="${v}">Up to £${v.toFixed(1)}m</option>`).join('');
+psel.onchange=e=>{maxp=+e.target.value;drawList()};
+document.getElementById('q').oninput=e=>{q=e.target.value.toLowerCase();drawList()};
+document.getElementById('likely').onchange=e=>{likely=e.target.checked;drawList()};
+segment('riskSeg',d=>{risk=d.r;shown=60;drawList()});
+document.getElementById('more').onclick=()=>{shown+=60;drawList()};
+
+/* ---------- list ---------- */
+const ids=Object.keys(P).map(Number);
+function stFirst(p){const w=(p.wk[gw0]||[])[0];return w?w.st:0}
+function fxChips(p,gw){
+  const ws=p.wk[gw]||[];
+  if(!ws.length)return '<span class="fpl-fx f3">BLANK</span>';
+  const mean=sum(Object.values(p.wk).flat().map(w=>w.es))/Math.max(1,Object.values(p.wk).flat().length);
+  // fixture rating 1 (best for him) to 5 (worst), from his 'if he starts' projection vs his own 6-week average
+  return ws.map(w=>{const d=(w.es-mean)/Math.max(1,mean);const f=d>=.12?1:d>=.04?2:d>-.04?3:d>-.12?4:5;
+    return `<span class="fpl-fx f${f}">${tS(w.o)}${w.h?' (H)':' (A)'}</span>`}).join('');
+}
+function drawList(){
+  let rows=ids.map(e=>({e,p:P[e],pts:horizon(P[e]),st:stFirst(P[e])})).filter(r=>
+    (pos==='ALL'||r.p.pos===pos)&&(!team||r.p.t==team)&&r.p.price<=maxp&&(!q||r.p.n.toLowerCase().includes(q)||r.p.fn.toLowerCase().includes(q))&&(!likely||q||r.st>=0.5||(hz>1&&r.pts/hz>=1.5)));
+  rows=rows.filter(r=>{if(risk==='all')return true;const s=dStats(gwDist(r.p,r.e,gw0));return risk==='low'?s.blank<0.55:(s.blank>=0.6&&s.h10>=0.07)});
+  rows.forEach(r=>{r.price=r.p.price;r.own=r.p.own;r.ppm=r.pts/r.p.price;r.n=r.p.n;r.xgi=r.p.r90.xg+r.p.r90.xa;const s=dStats(gwDist(r.p,r.e,gw0));r.r5=s.r5;r.h10=s.h10;r.blank=s.blank});
+  rows.sort((a,b)=>{const A=a[sortK],B=b[sortK];return (typeof A==='string'?A.localeCompare(B):A-B)*sortDir});
+  const max=Math.max(0.1,...rows.map(r=>r.pts));
+  const cols=[['n','Player','l'],['fx',hz===1?`GW${gw0}`:`GW${gw0}–${gw0+hz-1}`,'l'],['price','£m'],['own','Owned','hide-m'],['st','Start','hide-m'],['blank',`Blank`,'hide-m'],['r5',`5+ pts`,'hide-m'],['h10',`10+ pts`,'hide-m'],['pts','Predicted']];
+  document.querySelector('#tbl thead').innerHTML='<tr>'+cols.map(c=>`<th class="${c[2]||''}" data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>';
+  document.querySelector('#tbl tbody').innerHTML=rows.slice(0,shown).map(r=>{const p=r.p;
+    const fxs=Array.from({length:hz},(_,i)=>fxChips(p,gw0+i)).join(hz>1?'<span style="color:var(--ink3)"> · </span>':'');
+    return `<tr data-e="${r.e}" class="${r.e===selE?'sel':''}"><td class="pn"><b>${p.n}</b><span><span class="fpl-pos ${p.pos}">${p.pos}</span>${tN(p.t)}${p.news?' · <span style="color:var(--bad);font-weight:700">!</span>':''}</span></td>
+    <td class="l">${fxs}</td><td class="num">${p.price.toFixed(1)}</td><td class="num hide-m">${p.own.toFixed(1)}%</td><td class="num hide-m">${Math.round(r.st*100)}%</td><td class="num hide-m">${Math.round(r.blank*100)}%</td><td class="num hide-m">${Math.round(r.r5*100)}%</td><td class="num hide-m">${Math.round(r.h10*100)}%</td>
+    <td><span class="ptsbar"><i style="width:${Math.max(2,r.pts/max*60)}px"></i><b class="num">${r.pts.toFixed(1)}</b></span></td></tr>`}).join('')||`<tr><td colspan="9" class="empty">No players match these filters.</td></tr>`;
+  document.getElementById('more').style.display=rows.length>shown?'block':'none';
+  document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(k==='fx')return;if(sortK===k)sortDir*=-1;else{sortK=k;sortDir=k==='n'?1:-1}drawList()});
+  if(selE===null&&rows.length){selE=rows[0].e;drawDetail(false)}
+}
+document.querySelector('#tbl tbody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-e]');if(!tr)return;selE=+tr.dataset.e;selGW=gw0;
+  document.querySelectorAll('#tbl tbody tr').forEach(r=>r.classList.toggle('sel',+r.dataset.e===selE));drawDetail(true)});
+
+/* ---------- detail ---------- */
+function drawDetail(open){
+  const box=document.getElementById('detail');const p=P[selE];if(!p){box.innerHTML='';return}
+  if(open)box.classList.add('open');
+  const ws=p.wk[selGW]||[];
+  const ifS=mode==='start';
+  const comp=L.map((_,i)=>sum(ws.map(w=>parts(p,w,ifS)[i])));
+  const total=sum(comp), exp=gwPts(p,selGW), es=gwPts(p,selGW,true);
+  const wmax=Math.max(1,...Array.from({length:NM},(_,i)=>gwPts(p,ST+i)));
+  let h=`<div class="dh"><div><h2>${p.n}</h2><div class="meta">${p.fn} · ${tN(p.t)} · £${p.price.toFixed(1)}m · ${p.own.toFixed(1)}% owned</div>
+    ${p.news?`<div class="news">${p.news} (FPL news as of GW${D.lastGW})</div>`:''}<div class="tags"><span class="fpl-pos ${p.pos}">${p.pos}</span></div></div><button class="close" id="closeD">Close</button></div><div class="dbody">`;
+  h+=`<div class="weeks">`+Array.from({length:NM},(_,i)=>{const g=ST+i, v=gwPts(p,g), w=p.wk[g]||[];
+    return `<button class="wk ${g===selGW?'on':''}" data-g="${g}"><small>GW${g}</small><div class="o">${w.length?w.map(x=>(x.h?'':'@')+tS(x.o)).join(' '):'—'}</div>
+      <div class="bar"><i style="height:${Math.max(2,v/wmax*34)}px"></i></div><div class="v num">${v.toFixed(1)}</div></button>`}).join('')+`</div>`;
+  if(!ws.length){h+=`<p class="empty">No game in GW${selGW}.</p></div>`;box.innerHTML=h;wire();return}
+  h+=`<div class="big"><b>${exp.toFixed(1)}</b><span>predicted points in GW${selGW}${ws.length>1?' (two games)':''}<br>${es.toFixed(1)} if he starts${ws.length>1?' both':''}</span></div>`;
+  // breakdown
+  h+=`<h3>Where the points come from</h3><div style="margin:0 0 10px"><div class="fpl-seg" id="modeSeg"><button data-m="exp" class="${!ifS?'on':''}">Expected</button><button data-m="start" class="${ifS?'on':''}">If he starts</button></div></div>`;
+  const ext=Math.max(1,...comp.map(Math.abs));
+  const sub={app:`${Math.round((ifS?1:ws[0].st)*100)}% to start`,goals:`${p.r90.xg.toFixed(2)} xG per 90 × ${GOAL[p.pos]} pts`,assists:`${p.r90.xa.toFixed(2)} xA per 90 × 3 pts`,
+    cs:`${Math.round(ws[0].cs*100)}% chance × ${CSP[p.pos]} pts`,gc:`opponent expected to score ${ws[0].ga.toFixed(2)}`,bonus:`${p.r90.bonus.toFixed(2)} per 90 so far`,saves:`${p.r90.sv.toFixed(2)} pts per 90`,dc:`${p.r90.dc.toFixed(2)} pts per 90`,cards:`${p.r90.cards.toFixed(2)} pts per 90`};
+  h+='<div class="bd">'+L.map((k,i)=>{const v=comp[i];if(Math.abs(v)<0.005&&!['app','goals','assists'].includes(k))return '';
+    const z=ext>0?(-Math.min(0,...comp)/ (ext+(-Math.min(0,...comp))) ):0;
+    return `<div class="lab">${LABN[k]}<small>${sub[k]}</small></div><div class="track"></div><div class="v">${fmt(v,2)}</div>`}).join('')+
+    `<div class="lab"><b>Total</b></div><div></div><div class="v"><b>${total.toFixed(1)}</b></div></div>`;
+  // distribution this week
+  const dd=gwDist(p,selE,selGW), ds=dStats(dd);
+  h+=`<h3>How many points could he get?</h3>
+    <div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="tile">Blank (2 or fewer)<b>${Math.round(ds.blank*100)}%</b><span class="s">including not playing</span></div>
+    <div class="tile">Return (5+)<b>${Math.round(ds.r5*100)}%</b><span class="s">a goal, assist or clean sheet, usually</span></div>
+    <div class="tile">Haul (10+)<b>${Math.round(ds.h10*100)}%</b><span class="s">${ds.h10>=0.1?'a real haul threat':ds.h10>=0.05?'possible':'unlikely'}</span></div></div>
+    <div id="distW"></div>`;
+  // inputs
+  const w=ws[0], o=w.o;
+  const oppTxt=(w.opd-1)>=0?`concede ${Math.round((w.opd-1)*100)}% more chances than average`:`concede ${Math.round((1-w.opd)*100)}% fewer chances than average`;
+  h+=`<h3>What goes into it</h3><div class="tiles">
+    <div class="tile">Chance of starting<b>${Math.round(w.st*100)}%</b><span class="s">started ${p.s5} of his team's last ${p.g5} games${p.av<1?` · FPL availability ${Math.round(p.av*100)}%`:''}${p.lw!=null?` · played ${p.lw}' in GW${D.lastGW}`:''}</span></div>
+    <div class="tile">Opponent<b>${w.h?'v':'@'} ${tN(o)}</b><span class="s">${oppTxt} · ${w.h?'at home':'away'}</span></div>
+    <div class="tile">${tS(p.t)} expected goals<b>${w.gf.toFixed(2)}</b><span class="s">league average ${D.avgxg.toFixed(2)} a game</span></div>
+    <div class="tile">Clean-sheet chance<b>${Math.round(w.cs*100)}%</b><span class="s">${tN(o)} expected to score ${w.ga.toFixed(2)}</span></div>
+    <div class="tile">His xG / xA per 90<b>${p.r90.xg.toFixed(2)} / ${p.r90.xa.toFixed(2)}</b><span class="s">adjusted · season ${p.xg.toFixed(1)} xG, ${p.xa.toFixed(1)} xA in ${p.mins} mins</span></div>
+    <div class="tile">Goals / assists<b>${p.G} / ${p.A}</b><span class="s">${p.G-p.xg>=0?'+':''}${(p.G-p.xg).toFixed(1)} goals vs xG · ${(p.A-p.xa)>=0?'+':''}${(p.A-p.xa).toFixed(1)} assists vs xA</span></div>
+  </div>`;
+  // history
+  // consistency from past games
+  const games=p.hist.filter(r=>r&&r[2]>0).map(r=>r[0]);
+  if(games.length>=3){const n=games.length,m=games.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(games.reduce((a,b)=>a+(b-m)**2,0)/n);
+    const f5=games.filter(v=>v>=5).length, f2=games.filter(v=>v<=2).length, f10=games.filter(v=>v>=10).length;
+    const peers=CONS.filter(c=>Math.abs(c.m-m)<=0.75&&c.n>=4);const rank=peers.filter(c=>c.sd<sd).length/Math.max(1,peers.length);
+    const label=rank<0.33?'Consistent':rank>0.67?'Volatile':'Typical';
+    h+=`<h3>How consistent has he been?</h3><div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="tile">Verdict<b>${label}</b><span class="s">spread of his scores vs ${peers.length} players averaging a similar amount</span></div>
+      <div class="tile">5+ points<b>${f5} of ${n}</b><span class="s">games played · ${f2} with 2 or fewer</span></div>
+      <div class="tile">10+ points<b>${f10}</b><span class="s">average ${m.toFixed(1)}, typical swing ±${sd.toFixed(1)}</span></div></div>
+      <div id="distH"></div>`;}
+  h+=`<h3>His season so far</h3><div class="legend"><span><i style="background:var(--blue)"></i>Actual points</span><span><i style="background:var(--ink2);border-radius:50%"></i>Expected points</span><span style="color:var(--ink3)">Grey bar = minutes</span></div><div id="hist"></div>`;
+  // value
+  if(p.val){const v=p.val;const xc=Math.max(0,p.price-D.floor[p.pos]);const rate=xc>=0.5?(v.xps-D.repl[p.pos])/xc:null;
+    h+=`<h3>Is he worth the money?</h3><div class="tiles">
+      <div class="tile">Expected points a game<b>${v.xps.toFixed(1)}</b><span class="s">usual for £${p.price.toFixed(1)}m ${p.pos}: ${v.imp.toFixed(1)} · ${v.q}</span></div>
+      <div class="tile">Per extra £1m<b>${rate==null?'free':rate.toFixed(2)}</b><span class="s">extra points a game above a minimum-price ${p.pos}, per £1m he costs above the minimum</span></div>
+    </div>`}
+  box.innerHTML=h+'</div>';
+  // breakdown bars
+  const tracks=box.querySelectorAll('.bd .track');let ti=0;
+  const neg=-Math.min(0,...comp), span=Math.max(...comp.map(v=>Math.max(0,v)))+neg||1;
+  L.forEach((k,i)=>{const v=comp[i];if(Math.abs(v)<0.005&&!['app','goals','assists'].includes(k))return;const tr=tracks[ti++];
+    const z=neg/span*100, wv=Math.abs(v)/span*100;
+    tr.innerHTML=`<span class="zero" style="left:${z}%"></span><i style="left:${v>=0?z:z-wv}%;width:${Math.max(.5,wv)}%;background:${v>=0?css('--aqua'):css('--orange')}"></i>`});
+  drawHist(p);drawDists(p,dd,games);wire();
+}
+// players' past game-by-game scores, for the consistency comparison
+const CONS=Object.values(P).map(p=>{const g=p.hist.filter(r=>r&&r[2]>0).map(r=>r[0]);const n=g.length;if(n<4)return null;const m=g.reduce((a,b)=>a+b,0)/n;return {n,m,sd:Math.sqrt(g.reduce((a,b)=>a+(b-m)**2,0)/n)}}).filter(Boolean);
+function histBars(box,vals,labels,color,fmtv,title){
+  const W=Math.max(280,box.clientWidth||420),H=145,ml=6,mr=6,mt=32,mb=20,n=vals.length,bw=(W-ml-mr)/n,mx=Math.max(...vals,1e-9);
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><text x="${ml}" y="11">${title}</text>`;
+  vals.forEach((v,i)=>{const hh=v/mx*(H-mt-mb);const x=ml+i*bw;s+=`<rect x="${x+bw*.12}" y="${H-mb-hh}" width="${bw*.76}" height="${Math.max(v>0?1:0,hh)}" rx="2" fill="${typeof color==='function'?color(i):color}"/>`;
+    if(v>0&&bw>16)s+=`<text x="${x+bw/2}" y="${H-mb-hh-3}" text-anchor="middle" style="font-size:9.5px">${fmtv(v)}</text>`;
+    s+=`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${labels[i]}</text>`});
+  box.innerHTML=s+'</svg>';
+}
+function drawDists(p,dd,games){
+  const labs=['≤0',...Array.from({length:14},(_,i)=>String(i+1)),'15+'];
+  const bin=v=>v<=0?0:v>=15?15:v;
+  const col=i=>i<=2?css('--orange'):i>=10?css('--purple'):i>=5?css('--aqua'):css('--grey');
+  const a=new Array(16).fill(0);for(let i=0;i<LEN;i++)a[bin(i-OFF)]+=dd[i];
+  const bw=document.getElementById('distW');if(bw)histBars(bw,a,labs,col,v=>v>=0.005?Math.round(v*100)+'%':'',`Chance of each score in GW${selGW}`);
+  const bh=document.getElementById('distH');if(bh&&games.length){const c=new Array(16).fill(0);games.forEach(v=>c[bin(v)]++);histBars(bh,c,labs,col,v=>v,`His scores in the ${games.length} games he has played`)}
+}
+function wire(){
+  document.querySelectorAll('.wk').forEach(b=>b.onclick=()=>{selGW=+b.dataset.g;drawDetail()});
+  const m=document.getElementById('modeSeg');if(m)m.onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;drawDetail()};
+  const c=document.getElementById('closeD');if(c)c.onclick=()=>document.getElementById('detail').classList.remove('open');
+}
+function drawHist(p){
+  const box=document.getElementById('hist');if(!box)return;
+  const H=p.hist, n=H.length, W=Math.max(280,box.clientWidth||420), Hh=170, ml=26, mr=6, mt=10, mb=34;
+  const vals=H.flatMap(r=>r?[r[0],r[1]]:[0]);const ymax=Math.max(6,...vals)+1, ymin=Math.min(0,...vals);
+  const NS='http://www.w3.org/2000/svg';const s=document.createElementNS(NS,'svg');s.setAttribute('width',W);s.setAttribute('height',Hh);s.setAttribute('viewBox',`0 0 ${W} ${Hh}`);box.innerHTML='';box.appendChild(s);
+  const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);s.appendChild(e);return e};
+  const bw=(W-ml-mr)/n, y=v=>mt+(1-(v-ymin)/(ymax-ymin))*(Hh-mt-mb);
+  [0,5,10,15,20].filter(v=>v<=ymax).forEach(v=>{mk('line',{x1:ml,x2:W-mr,y1:y(v),y2:y(v),stroke:css('--rule')});const t=mk('text',{x:ml-4,y:y(v)+4,'text-anchor':'end'});t.textContent=v});
+  let path='';
+  H.forEach((r,i)=>{const cx=ml+(i+.5)*bw;
+    const t=mk('text',{x:cx,y:Hh-18,'text-anchor':'middle'});t.textContent=i+1;
+    if(!r){const t2=mk('text',{x:cx,y:Hh-5,'text-anchor':'middle'});t2.textContent='–';return}
+    const t2=mk('text',{x:cx,y:Hh-5,'text-anchor':'middle'});t2.textContent=r[8].map(tS).join('/');t2.style.fontSize='9px';
+    mk('rect',{x:cx-bw*.36,y:Hh-mb-Math.min(1,r[2]/90)*(Hh-mt-mb)*.18,width:bw*.72,height:Math.min(1,r[2]/90)*(Hh-mt-mb)*.18,fill:css('--rule')});
+    const top=y(Math.max(0,r[0])),base=y(0);
+    mk('rect',{x:cx-bw*.28,y:Math.min(top,base),width:bw*.56,height:Math.max(1,Math.abs(base-top)),rx:2,fill:r[0]<0?css('--orange'):css('--blue')});
+    path+=(path?'L':'M')+cx+','+y(r[1]);
+    const hit=mk('rect',{x:cx-bw/2,y:mt,width:bw,height:Hh-mt-mb,fill:'transparent'});
+    const h=ev=>showTip(ev,`<b>GW${i+1} ${r[9]?'v':'@'} ${r[8].map(tN).join(', ')}</b>${r[0]} pts (expected ${r[1].toFixed(1)})<br>${r[2]} mins · xG ${r[3].toFixed(2)} · xA ${r[4].toFixed(2)}<br>${r[5]} G · ${r[6]} A · ${r[7]} bonus`);
+    hit.addEventListener('mousemove',h);hit.addEventListener('click',h);hit.addEventListener('mouseleave',hideTip);
+  });
+  mk('path',{d:path,fill:'none',stroke:css('--ink2'),'stroke-width':1.5,'stroke-dasharray':'3 3'});
+  H.forEach((r,i)=>{if(r)mk('circle',{cx:ml+(i+.5)*bw,cy:y(r[1]),r:3.5,fill:css('--ink2'),stroke:css('--bg'),'stroke-width':1.5})});
+  const tot=H.reduce((a,r)=>r?[a[0]+r[0],a[1]+r[1]]:a,[0,0]);
+  const cap=document.createElement('p');cap.className='note';cap.textContent=`${tot[0]} points from ${tot[1].toFixed(1)} expected (${fmt(tot[0]-tot[1])}) over GW1–${D.lastGW}.`;box.appendChild(cap);
+}
+const A=D.acc;document.getElementById('accA').textContent=A.pred.corr.toFixed(2);document.getElementById('accB').textContent=A.fplxp.corr.toFixed(2);
+document.getElementById('accC').textContent=A.pred.captain.toFixed(1);document.getElementById('accD').textContent=A.fplxp.captain.toFixed(1);
+drawList();
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(P[selE])drawDetail()},150)});
+</script>
+</body>
+</html>
