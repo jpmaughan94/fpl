@@ -1,0 +1,45 @@
+# Refreshes the FPL points predictor every morning from the official FPL API.
+# The job commits games/fpl-points-predictor.html only when the data has changed,
+# and Netlify redeploys the site from that commit as usual.
+name: FPL predictor update
+
+on:
+  schedule:
+    - cron: "13 6 * * *"   # every day at 06:13 UTC (06:13 in winter, 07:13 in summer, UK time)
+  workflow_dispatch:        # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fpl-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -r fpl/requirements.txt
+
+      - name: Download FPL data and rebuild the predictor
+        run: python fpl/update.py
+
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet -- games/fpl-points-predictor.html; then
+            echo "No change, nothing to commit."
+          else
+            git config user.name "fpl-update-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add games/fpl-points-predictor.html
+            git commit -m "FPL predictor: daily data update"
+            git push
+          fi
