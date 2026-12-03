@@ -20,17 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Install
-        run: pip install -r fpl/requirements.txt
+        run: pip install numpy==2.1.3 pandas==2.2.3
 
       - name: Download FPL data and rebuild the predictor
-        run: python fpl/update.py
+        run: |
+          if [ -f fpl/update.py ]; then python fpl/update.py; else python update.py; fi
 
       - name: Commit if anything changed
         run: |
