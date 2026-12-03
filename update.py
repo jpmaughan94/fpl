@@ -12,8 +12,12 @@ import argparse, datetime, hashlib, json, math, os, sys, time, urllib.request
 import numpy as np, pandas as pd
 
 API = 'https://fantasy.premierleague.com/api/'
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATE = os.path.join(ROOT, 'fpl', 'predictor-template.html')
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Works whether the files sit in an fpl/ folder or at the top of the repo.
+ROOT = os.path.dirname(HERE) if os.path.basename(HERE) == 'fpl' else HERE
+TEMPLATE = next((t for t in (os.path.join(HERE, 'predictor-template.html'),
+                             os.path.join(ROOT, 'fpl', 'predictor-template.html'))
+                 if os.path.exists(t)), os.path.join(HERE, 'predictor-template.html'))
 OUT = os.path.join(ROOT, 'games', 'fpl-points-predictor.html')
 NMAX = 6  # gameweeks ahead
 
